@@ -138,16 +138,7 @@ def evaluate_diffusion(
     extractor = InceptionFeatureExtractor().to(device)
     extractor.eval()
 
-    loader = get_diffusion_dataloaders(
-        data_dir=cfg.data_dir,
-        kaggle_slug=cfg.kaggle_dataset_slug,
-        target_class=cfg.target_class,
-        img_size=cfg.img_size,
-        channels=cfg.channels,
-        batch_size=batch_size,
-        num_workers=cfg.num_workers,
-        download=False,
-    )
+    loader = get_diffusion_dataloaders(cfg=cfg, batch_size=batch_size, download=False)
 
     real_feats_list = []
     collected_real = 0

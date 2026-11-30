@@ -101,16 +101,7 @@ def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
     print(f"Using device: {device} ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})")
 
     print("[Data Pipeline] Preparing Histopathology dataset and DataLoader...")
-    train_loader = get_diffusion_dataloaders(
-        data_dir=cfg.data_dir,
-        kaggle_slug=cfg.kaggle_dataset_slug,
-        target_class=cfg.target_class,
-        img_size=cfg.img_size,
-        channels=cfg.channels,
-        batch_size=cfg.batch_size,
-        num_workers=cfg.num_workers,
-        download=True,
-    )
+    train_loader = get_diffusion_dataloaders(cfg=cfg, download=True)
     print(f"Dataset loaded with {len(train_loader.dataset)} images across {len(train_loader)} batches.")
 
     model = build_model_from_config(cfg, device)

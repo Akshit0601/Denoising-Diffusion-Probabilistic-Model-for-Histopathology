@@ -36,7 +36,8 @@ vae_setup/ (branch: diffusion)
 │   ├── __init__.py
 │   ├── diffusion_model.py      # UNet2D architecture
 │   ├── noise_scheduler.py      # Cosine/Linear NoiseScheduler (DDPM & DDIM)
-│   └── diffusion_dataset.py    # Streaming Kaggle Histopathology loader
+│   ├── download_dataset.py     # Standalone Kaggle Histopathology downloader
+│   └── diffusion_dataset.py    # Histopathology Dataset & DataLoader
 │
 ├── data/histopathology/        # Extracted Histopathology images
 ├── checkpoints/diffusion/      # best_diffusion.pt & latest_diffusion.pt

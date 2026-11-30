@@ -8,6 +8,9 @@ from .diffusion_dataset import (
     HistopathologyDataset,
     get_diffusion_transforms,
     get_diffusion_dataloaders,
+)
+from .download_dataset import (
+    download_histopathology_subset,
     ensure_histopathology_dataset,
 )
 
@@ -17,5 +20,6 @@ __all__ = [
     "HistopathologyDataset",
     "get_diffusion_transforms",
     "get_diffusion_dataloaders",
+    "download_histopathology_subset",
     "ensure_histopathology_dataset",
 ]
