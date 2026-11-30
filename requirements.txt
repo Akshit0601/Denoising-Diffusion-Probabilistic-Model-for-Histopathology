@@ -12,3 +12,5 @@ tqdm
 scikit-learn
 scipy
 pytorch-ignite
+pyyaml
+requests

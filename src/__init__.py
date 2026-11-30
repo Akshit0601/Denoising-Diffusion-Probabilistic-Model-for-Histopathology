@@ -1,20 +1,21 @@
 """
-GAN module exports.
+Diffusion module exports.
 """
 
-from .gan_model import Generator, Discriminator
-from .gan_dataset import (
-    WikiArtDataset,
-    get_gan_transforms,
-    get_gan_dataloaders,
-    ensure_wikiart_dataset,
+from .diffusion_model import UNet2D
+from .noise_scheduler import NoiseScheduler
+from .diffusion_dataset import (
+    HistopathologyDataset,
+    get_diffusion_transforms,
+    get_diffusion_dataloaders,
+    ensure_histopathology_dataset,
 )
 
 __all__ = [
-    "Generator",
-    "Discriminator",
-    "WikiArtDataset",
-    "get_gan_transforms",
-    "get_gan_dataloaders",
-    "ensure_wikiart_dataset",
+    "UNet2D",
+    "NoiseScheduler",
+    "HistopathologyDataset",
+    "get_diffusion_transforms",
+    "get_diffusion_dataloaders",
+    "ensure_histopathology_dataset",
 ]

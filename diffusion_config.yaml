@@ -1,0 +1,40 @@
+# DDPM / DDIM Diffusion Configuration for Histopathology Dataset
+dataset:
+  name: "histopathology"
+  kaggle_slug: "rushilprajapati/data-final"
+  target_class: "Histopathology"
+  data_dir: "data/histopathology"
+  img_size: 128
+  channels: 3
+  num_workers: 4
+
+model:
+  base_channels: 64
+  channel_mults: [1, 2, 3, 4]    # 128 -> 64 -> 32 -> 16 -> 8
+  num_res_blocks: 2
+  attention_resolutions: [16, 8]
+  dropout: 0.1
+  time_emb_dim: 256
+
+diffusion:
+  num_timesteps: 1000
+  schedule: "cosine"              # "cosine" or "linear"
+  ddim_steps: 50
+  ddim_eta: 0.0
+
+training:
+  batch_size: 16
+  grad_accum_steps: 2             # effective batch size = 32
+  num_epochs: 150
+  lr: 0.0002
+  weight_decay: 0.0001
+  ema_decay: 0.9999
+  grad_clip: 1.0
+  use_amp: true
+  scheduler: "cosine"             # "cosine", "step", or "none"
+
+logging:
+  log_dir: "runs/histopathology_diffusion"
+  checkpoint_dir: "checkpoints/diffusion"
+  sample_interval_epochs: 5
+  num_eval_samples: 16

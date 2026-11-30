@@ -1,131 +1,74 @@
-# Deep Convolutional GAN (DCGAN) for WikiArt Image Generation
+# Denoising Diffusion Probabilistic Model for Histopathology
 
-A PyTorch implementation of a Deep Convolutional Generative Adversarial Network (DCGAN) trained on the Kaggle [WikiArt](https://www.kaggle.com/datasets/steubk/wikiart/data) dataset. Features convolutional generator and discriminator networks with spectral normalization, batch normalization, label smoothing, AdamW optimizer with Cosine Annealing learning rate scheduling, automated on-the-fly streaming dataset extraction, TensorBoard tracking, and sample synthesis utilities.
+A PyTorch implementation of an unconditional **DDPM / DDIM** diffusion model (`UNet2D` with sinusoidal time embeddings, residual blocks, and self-attention) trained at **128×128 RGB** resolution on the **Histopathology** subset of the Kaggle [Scientific Image Classification Dataset](https://www.kaggle.com/datasets/rushilprajapati/data-final).
 
 ---
 
 ## 1. Environment Setup
 
 ### Prerequisites
-* Python 3.12+
-* NVIDIA GPU with CUDA drivers (e.g., RTX 4050 Laptop GPU)
-* Kaggle account with API credentials
+* Python 3.10+
+* NVIDIA GPU with CUDA drivers
+* Kaggle account with API credentials (`~/.kaggle/credentials.json`, `~/.kaggle/kaggle.json`, or `KAGGLE_USERNAME` / `KAGGLE_KEY`)
 
-### Step-by-Step Setup
-
-1. **Activate Virtual Environment**:
-   ```bash
-   source .venv/bin/activate
-   ```
-
-2. **Install Dependencies**:
-   ```bash
-   pip install --upgrade pip
-   pip install -r requirements.txt
-   ```
-
-3. **Configure Kaggle Credentials** *(Required for automatic WikiArt dataset streaming)*:
-   Ensure `~/.kaggle/credentials.json` or `~/.kaggle/kaggle.json` exists, or set environment variables:
-   ```bash
-   export KAGGLE_USERNAME="your-username"
-   export KAGGLE_KEY="your-api-key"
-   ```
+### Installation
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
 
 ---
 
 ## 2. Workspace Structure
 
 ```
-vae_setup/ (branch: gan)
-├── .gitignore            # Git ignore rules
-├── requirements.txt      # Project dependencies
-├── gan_config.yaml       # GAN Hyperparameter & dataset configuration (YAML)
-├── gan_config.py         # GAN Configuration dataclass & YAML loader
-├── train_gan.py          # GAN Training pipeline, checkpointing & TensorBoard logging
-├── sample_gan.py         # Sample synthesis & Top-K realest images extraction script
-├── evaluate_gan.py       # GAN Generation & evaluation script
-├── README.md             # Project documentation
+vae_setup/ (branch: diffusion)
+├── .gitignore
+├── requirements.txt
+├── diffusion_config.yaml       # Hyperparameters, UNet & dataset configuration
+├── diffusion_config.py         # DiffusionConfig dataclass & YAML loader
+├── train_diffusion.py          # AMP + EMA training loop & TensorBoard logging
+├── sample_diffusion.py         # DDIM / DDPM sample generation CLI
+├── evaluate_diffusion.py       # FID & Inception Score evaluation
+├── README.md
 │
 ├── src/
-│   ├── __init__.py       # Package exports
-│   ├── gan_model.py      # DCGAN architecture (Generator, Discriminator)
-│   └── gan_dataset.py    # WikiArt dataset streaming loader & transforms
+│   ├── __init__.py
+│   ├── diffusion_model.py      # UNet2D architecture
+│   ├── noise_scheduler.py      # Cosine/Linear NoiseScheduler (DDPM & DDIM)
+│   └── diffusion_dataset.py    # Streaming Kaggle Histopathology loader
 │
-├── data/
-│   └── wikiart/          # Extracted WikiArt images categorized by artform
-├── checkpoints/
-│   └── dcgan/            # Trained DCGAN checkpoints (best_dcgan.pt, latest_dcgan.pt)
-├── outputs/              # Generated visual sample grids and individual images
-│   └── generated_samples/# N-samples output and top realest extractions
-└── runs/
-    └── wikiart_dcgan/    # TensorBoard logs (Losses, D(x), D(G(z)), LR, visuals)
+├── data/histopathology/        # Extracted Histopathology images
+├── checkpoints/diffusion/      # best_diffusion.pt & latest_diffusion.pt
+├── outputs/                    # Periodic & CLI generated image grids
+└── runs/histopathology_diffusion/  # TensorBoard logs
 ```
 
 ---
 
-## 3. Configuration (`gan_config.yaml`)
+## 3. Training
 
-Configuration is managed entirely through YAML (no `argparse` required for training):
+Launch training (automatically streams and extracts only the `Histopathology` class from `rushilprajapati/data-final` if `data/histopathology` is not yet populated):
+```bash
+python train_diffusion.py
+```
 
-```yaml
-dataset:
-  name: "wikiart"
-  kaggle_slug: "steubk/wikiart"
-  data_dir: "data/wikiart"
-  img_size: 64
-  channels: 3
-  num_workers: 4
-  max_dataset_size_gb: 5.0
-  max_images_per_artform: 1000
-
-model:
-  z_dim: 128
-  ngf: 64
-  ndf: 64
-  spectral_norm: true
-
-training:
-  batch_size: 64
-  num_epochs: 200
-  lr: 0.0002
-  beta1: 0.5
-  beta2: 0.999
-  weight_decay: 0.0001
-  label_smoothing: 0.1
-  scheduler: "cosine"
-
-logging:
-  log_dir: "runs/wikiart_dcgan"
-  checkpoint_dir: "checkpoints/dcgan"
-  sample_interval_epochs: 5
-  fixed_noise_samples: 16
+Monitor training in TensorBoard:
+```bash
+tensorboard --logdir runs/histopathology_diffusion
 ```
 
 ---
 
-## 4. Training the GAN
+## 4. Sampling & Evaluation
 
-Launch training:
+Generate samples using DDIM (default 50 steps) or full DDPM:
 ```bash
-python train_gan.py
+python sample_diffusion.py --n 16 --sampler ddim --steps 50
+python sample_diffusion.py --n 16 --sampler ddpm --output-dir outputs/ddpm_samples
 ```
 
-### TensorBoard Monitoring
-Monitor training progress, discriminator/generator losses, real/fake scores, and visual samples in real time:
+Evaluate FID and Inception Score against real Histopathology images:
 ```bash
-tensorboard --logdir runs/wikiart_dcgan
-```
-
----
-
-## 5. Generating Samples
-
-Synthesize new artwork using the best saved checkpoint:
-
-```bash
-# Generate 50 samples and extract top 6 most realistic images
-python sample_gan.py --n 50 --top-k 6
-
-# Generate 100 samples with custom grid settings
-python sample_gan.py --n 100 --top-k 10 --output-dir outputs/my_art
+python evaluate_diffusion.py --num-samples 512 --ddim-steps 50
 ```
