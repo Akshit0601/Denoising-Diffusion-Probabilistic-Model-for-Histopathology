@@ -2,6 +2,8 @@
 
 A PyTorch implementation of an unconditional **DDPM / DDIM** diffusion model (`UNet2D` with sinusoidal time embeddings, residual blocks, and self-attention) trained at **128×128 RGB** resolution on the **Histopathology** subset of the Kaggle [Scientific Image Classification Dataset](https://www.kaggle.com/datasets/rushilprajapati/data-final).
 
+![Generated Histopathology Samples](doc_diffusion/download.png)
+
 ---
 
 ## 1. Environment Setup
@@ -79,3 +81,10 @@ Evaluate FID and Inception Score against real Histopathology images:
 ```bash
 python evaluate_diffusion.py --num-samples 512 --ddim-steps 50
 ```
+
+---
+
+## 5. Training Loss
+
+![Training MSE Loss](doc_diffusion/train_loss.png)
+

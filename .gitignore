@@ -27,3 +27,4 @@ kaggle.json
 .vscode/
 .idea/
 .DS_Store
+doc*

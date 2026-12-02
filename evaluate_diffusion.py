@@ -134,17 +134,25 @@ def evaluate_diffusion(
     extractor = InceptionFeatureExtractor().to(device)
     extractor.eval()
 
-    loader = get_diffusion_dataloaders(cfg=cfg, batch_size=batch_size, download=False)
+    full_loader = get_diffusion_dataloaders(cfg=cfg, batch_size=batch_size, download=False)
+    full_dataset = full_loader.dataset
+    n_real = min(num_samples, len(full_dataset))
+    indices = torch.randperm(len(full_dataset))[:n_real].tolist()
+    real_subset = torch.utils.data.Subset(full_dataset, indices)
+    loader = torch.utils.data.DataLoader(
+        real_subset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=0,
+        pin_memory=torch.cuda.is_available(),
+        drop_last=False,
+    )
 
     real_feats_list = []
-    collected_real = 0
     for real_batch in tqdm(loader, desc="Extracting real features"):
         real_disp = denormalize(real_batch.to(device))
         feats, _ = extractor(real_disp)
         real_feats_list.append(feats.cpu().numpy())
-        collected_real += real_batch.size(0)
-        if collected_real >= num_samples:
-            break
     real_feats = np.concatenate(real_feats_list, axis=0)[:num_samples]
 
     fake_feats_list = []
@@ -193,7 +201,7 @@ def evaluate_diffusion(
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate Histopathology Diffusion Model (FID & IS)")
-    parser.add_argument("--ckpt", type=str, default="checkpoints/diffusion/latest_diffusion.pt")
+    parser.add_argument("--ckpt", type=str, default="checkpoints/best_diffusion.pt")
     parser.add_argument("--num-samples", type=int, default=512)
     parser.add_argument("--ddim-steps", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=16)
