@@ -28,7 +28,7 @@ def generate_samples(
     sampler: str = "ddim",
     steps: int = 50,
     eta: float = 0.0,
-    ckpt_path: str = "checkpoints/diffusion/best_diffusion.pt",
+    ckpt_path: str = "checkpoints/diffusion/latest_diffusion.pt",
     output_dir: str = "outputs/diffusion_samples",
     batch_size: int = 16,
     use_ema: bool = True,
@@ -40,12 +40,7 @@ def generate_samples(
     dev = torch.device(device)
 
     if not os.path.exists(ckpt_path):
-        alt_path = ckpt_path.replace("best_", "latest_")
-        if os.path.exists(alt_path):
-            print(f"[Warning] '{ckpt_path}' not found, falling back to '{alt_path}'")
-            ckpt_path = alt_path
-        else:
-            raise FileNotFoundError(f"Checkpoint not found at: {ckpt_path}")
+        raise FileNotFoundError(f"Checkpoint not found at: {ckpt_path}")
 
     print(f"Loading checkpoint: {ckpt_path}")
     checkpoint = torch.load(ckpt_path, map_location=dev, weights_only=False)
@@ -110,7 +105,7 @@ def main():
     parser.add_argument("--sampler", type=str, default="ddim", choices=["ddim", "ddpm"], help="Sampling method")
     parser.add_argument("--steps", type=int, default=50, help="DDIM sampling steps")
     parser.add_argument("--eta", type=float, default=0.0, help="DDIM stochasticity eta (0=deterministic)")
-    parser.add_argument("--ckpt", type=str, default="checkpoints/diffusion/best_diffusion.pt", help="Checkpoint path")
+    parser.add_argument("--ckpt", type=str, default="checkpoints/diffusion/latest_diffusion.pt", help="Checkpoint path")
     parser.add_argument("--output-dir", type=str, default="outputs/diffusion_samples", help="Output directory")
     parser.add_argument("--batch-size", type=int, default=16, help="Generation batch size")
     parser.add_argument("--grid-cols", type=int, default=4, help="Columns in saved image grid")

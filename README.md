@@ -40,7 +40,7 @@ vae_setup/ (branch: diffusion)
 │   └── diffusion_dataset.py    # Histopathology Dataset & DataLoader
 │
 ├── data/histopathology/        # Extracted Histopathology images
-├── checkpoints/diffusion/      # best_diffusion.pt & latest_diffusion.pt
+├── checkpoints/diffusion/      # latest_diffusion.pt (model + EMA + optimizer state)
 ├── outputs/                    # Periodic & CLI generated image grids
 └── runs/histopathology_diffusion/  # TensorBoard logs
 ```
@@ -52,6 +52,12 @@ vae_setup/ (branch: diffusion)
 Launch training (automatically streams and extracts only the `Histopathology` class from `rushilprajapati/data-final` if `data/histopathology` is not yet populated):
 ```bash
 python train_diffusion.py
+```
+
+Resume after an interruption (restores model, EMA, optimizer, LR schedule, AMP scaler and step count):
+```bash
+python train_diffusion.py --resume                      # uses checkpoints/diffusion/latest_diffusion.pt
+python train_diffusion.py --resume path/to/ckpt.pt
 ```
 
 Monitor training in TensorBoard:

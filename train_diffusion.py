@@ -5,9 +5,10 @@ Trains a 2D UNet on Histopathology images from Kaggle (rushilprajapati/data-fina
 at 128x128 RGB resolution. Configuration is loaded from diffusion_config.yaml.
 """
 
+import argparse
 import copy
 import os
-from typing import Optional
+from typing import Optional, Tuple
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -27,11 +28,23 @@ def denormalize(tensor: torch.Tensor) -> torch.Tensor:
     return torch.clamp(tensor * 0.5 + 0.5, 0.0, 1.0)
 
 
+def ema_decay_at(step: int, max_decay: float) -> float:
+    """EMA warmup: decay ramps up from ~0.1 so EMA tracks the model early instead of staying at init."""
+    return min(max_decay, (1.0 + step) / (10.0 + step))
+
+
 @torch.no_grad()
 def update_ema(ema_model: nn.Module, model: nn.Module, decay: float) -> None:
     """Updates Exponential Moving Average (EMA) weights."""
     for ema_param, param in zip(ema_model.parameters(), model.parameters()):
         ema_param.data.mul_(decay).add_(param.data, alpha=1.0 - decay)
+
+
+def save_checkpoint(payload: dict, path: str) -> None:
+    """Writes to a temp file then renames, so a crash mid-save never corrupts the existing checkpoint."""
+    tmp_path = path + ".tmp"
+    torch.save(payload, tmp_path)
+    os.replace(tmp_path, path)
 
 
 def train_one_epoch(
@@ -43,7 +56,8 @@ def train_one_epoch(
     scaler: torch.cuda.amp.GradScaler,
     device: torch.device,
     cfg: DiffusionConfig,
-) -> float:
+    global_step: int,
+) -> Tuple[float, int]:
     model.train()
     criterion = nn.MSELoss()
     use_amp = cfg.use_amp and device.type == "cuda"
@@ -69,17 +83,21 @@ def train_one_epoch(
             if cfg.grad_clip > 0:
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
+            scale_before = scaler.get_scale()
             scaler.step(optimizer)
             scaler.update()
             optimizer.zero_grad(set_to_none=True)
-            update_ema(ema_model, model, cfg.ema_decay)
+            # GradScaler lowers the scale when it skips a step on inf/NaN grads; don't fold that into EMA.
+            if not (use_amp and scaler.get_scale() < scale_before):
+                global_step += 1
+                update_ema(ema_model, model, ema_decay_at(global_step, cfg.ema_decay))
 
         raw_loss = loss.item() * cfg.grad_accum_steps
         total_loss += raw_loss
         num_batches += 1
         pbar.set_postfix({"mse": f"{raw_loss:.4f}"})
 
-    return total_loss / max(num_batches, 1)
+    return total_loss / max(num_batches, 1), global_step
 
 
 def build_model_from_config(cfg: DiffusionConfig, device: torch.device) -> UNet2D:
@@ -96,7 +114,7 @@ def build_model_from_config(cfg: DiffusionConfig, device: torch.device) -> UNet2
     ).to(device)
 
 
-def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
+def train_diffusion(cfg: DiffusionConfig = default_diffusion_config, resume: Optional[str] = None) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device} ({torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU'})")
 
@@ -132,7 +150,40 @@ def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
     use_amp = cfg.use_amp and device.type == "cuda"
     scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
 
-    writer = SummaryWriter(log_dir=cfg.log_dir)
+    start_epoch = 1
+    global_step = 0
+    if resume:
+        if not os.path.exists(resume):
+            raise FileNotFoundError(f"Resume checkpoint not found: {resume}")
+        print(f"Resuming from checkpoint: {resume}")
+        ckpt = torch.load(resume, map_location=device, weights_only=False)
+        model.load_state_dict(ckpt["model_state_dict"])
+        optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+        start_epoch = ckpt["epoch"] + 1
+
+        if "global_step" in ckpt:
+            global_step = ckpt["global_step"]
+            ema_model.load_state_dict(ckpt["ema_state_dict"])
+            if lr_scheduler is not None and ckpt.get("lr_scheduler_state_dict") is not None:
+                lr_scheduler.load_state_dict(ckpt["lr_scheduler_state_dict"])
+            if ckpt.get("scaler_state_dict"):
+                scaler.load_state_dict(ckpt["scaler_state_dict"])
+        else:
+            # Legacy checkpoint (pre-resume support): no step count, LR schedule or scaler state.
+            # Its EMA was built with decay 0.9999 and no warmup, so it is still mostly random init:
+            # restart EMA from the trained weights instead.
+            steps_per_epoch = -(-len(train_loader) // cfg.grad_accum_steps)
+            global_step = ckpt["epoch"] * steps_per_epoch
+            ema_model.load_state_dict(ckpt["model_state_dict"])
+            if lr_scheduler is not None:
+                # The loaded optimizer state already carries the post-epoch LR; just align the counter.
+                lr_scheduler.last_epoch = ckpt["epoch"]
+                lr_scheduler._last_lr = [g["lr"] for g in optimizer.param_groups]
+            print("  Legacy checkpoint: EMA re-initialised from model weights, LR schedule fast-forwarded.")
+
+        print(f"  Continuing at epoch {start_epoch} (optimizer step {global_step}).")
+
+    writer = SummaryWriter(log_dir=cfg.log_dir, purge_step=start_epoch if resume else None)
     print(f"TensorBoard logging to: {cfg.log_dir}")
 
     print("\nStarting Diffusion Training:")
@@ -144,10 +195,8 @@ def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
     print(f"  AMP / EMA     : {use_amp} / {cfg.ema_decay}")
     print("-" * 70)
 
-    best_loss = float("inf")
-
-    for epoch in range(1, cfg.num_epochs + 1):
-        avg_loss = train_one_epoch(
+    for epoch in range(start_epoch, cfg.num_epochs + 1):
+        avg_loss, global_step = train_one_epoch(
             model=model,
             ema_model=ema_model,
             scheduler=noise_scheduler,
@@ -156,6 +205,7 @@ def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
             scaler=scaler,
             device=device,
             cfg=cfg,
+            global_step=global_step,
         )
 
         current_lr = optimizer.param_groups[0]["lr"]
@@ -181,26 +231,38 @@ def train_diffusion(cfg: DiffusionConfig = default_diffusion_config) -> None:
             os.makedirs("outputs", exist_ok=True)
             save_image(grid, os.path.join("outputs", f"diffusion_samples_epoch_{epoch:03d}.png"))
 
+        # Diffusion training loss barely tracks sample quality, so there is no "best by loss" checkpoint.
+        # Use latest_diffusion.pt (EMA weights) for sampling, and FID via evaluate_diffusion.py for selection.
         ckpt_payload = {
             "epoch": epoch,
+            "global_step": global_step,
             "model_state_dict": model.state_dict(),
             "ema_state_dict": ema_model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
+            "lr_scheduler_state_dict": lr_scheduler.state_dict() if lr_scheduler is not None else None,
+            "scaler_state_dict": scaler.state_dict(),
             "loss": avg_loss,
             "config": cfg,
         }
-        torch.save(ckpt_payload, os.path.join(cfg.checkpoint_dir, "latest_diffusion.pt"))
+        save_checkpoint(ckpt_payload, os.path.join(cfg.checkpoint_dir, "latest_diffusion.pt"))
 
-        if avg_loss < best_loss:
-            best_loss = avg_loss
-            torch.save(ckpt_payload, os.path.join(cfg.checkpoint_dir, "best_diffusion.pt"))
-
-        print(f"Epoch [{epoch:03d}/{cfg.num_epochs:03d}] MSE Loss: {avg_loss:.5f} | Best: {best_loss:.5f} | LR: {current_lr:.6f}")
+        writer.add_scalar("EMA/decay", ema_decay_at(global_step, cfg.ema_decay), epoch)
+        print(f"Epoch [{epoch:03d}/{cfg.num_epochs:03d}] MSE Loss: {avg_loss:.5f} | LR: {current_lr:.6f} | step {global_step}")
 
     writer.close()
     print("-" * 70)
-    print(f"Diffusion Training completed! Best checkpoint: {os.path.join(cfg.checkpoint_dir, 'best_diffusion.pt')}")
+    print(f"Diffusion Training completed! Checkpoint: {os.path.join(cfg.checkpoint_dir, 'latest_diffusion.pt')}")
 
 
 if __name__ == "__main__":
-    train_diffusion(default_diffusion_config)
+    parser = argparse.ArgumentParser(description="Train unconditional DDPM/DDIM diffusion model")
+    parser.add_argument(
+        "--resume",
+        type=str,
+        nargs="?",
+        const=os.path.join(default_diffusion_config.checkpoint_dir, "latest_diffusion.pt"),
+        default=None,
+        help="Resume from a checkpoint (bare --resume uses checkpoints/diffusion/latest_diffusion.pt)",
+    )
+    args = parser.parse_args()
+    train_diffusion(default_diffusion_config, resume=args.resume)

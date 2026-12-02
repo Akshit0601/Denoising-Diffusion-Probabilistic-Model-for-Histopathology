@@ -37,7 +37,7 @@ class DiffusionConfig:
     num_epochs: int = 150
     lr: float = 2e-4
     weight_decay: float = 1e-4
-    ema_decay: float = 0.9999
+    ema_decay: float = 0.9995
     grad_clip: float = 1.0
     use_amp: bool = True
     scheduler: str = "cosine"
@@ -91,7 +91,7 @@ def load_diffusion_config(yaml_path: str = "diffusion_config.yaml") -> Diffusion
         num_epochs=int(training.get("num_epochs", 150)),
         lr=float(training.get("lr", 2e-4)),
         weight_decay=float(training.get("weight_decay", 1e-4)),
-        ema_decay=float(training.get("ema_decay", 0.9999)),
+        ema_decay=float(training.get("ema_decay", 0.9995)),
         grad_clip=float(training.get("grad_clip", 1.0)),
         use_amp=bool(training.get("use_amp", True)),
         scheduler=training.get("scheduler", "cosine"),

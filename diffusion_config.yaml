@@ -28,7 +28,7 @@ training:
   num_epochs: 150
   lr: 0.0002
   weight_decay: 0.0001
-  ema_decay: 0.9999
+  ema_decay: 0.9995           # with warmup; ~2k-step horizon suits a small dataset
   grad_clip: 1.0
   use_amp: true
   scheduler: "cosine"             # "cosine", "step", or "none"

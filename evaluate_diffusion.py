@@ -100,7 +100,7 @@ def calculate_inception_score(probs: np.ndarray, splits: int = 10) -> Tuple[floa
 
 @torch.no_grad()
 def evaluate_diffusion(
-    ckpt_path: str = "checkpoints/diffusion/best_diffusion.pt",
+    ckpt_path: str = "checkpoints/diffusion/latest_diffusion.pt",
     num_samples: int = 512,
     ddim_steps: int = 50,
     batch_size: int = 16,
@@ -110,11 +110,7 @@ def evaluate_diffusion(
     print(f"Using device: {device}")
 
     if not os.path.exists(ckpt_path):
-        alt_path = ckpt_path.replace("best_", "latest_")
-        if os.path.exists(alt_path):
-            ckpt_path = alt_path
-        else:
-            raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+        raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
 
     checkpoint = torch.load(ckpt_path, map_location=device, weights_only=False)
     cfg: DiffusionConfig = checkpoint.get("config", default_diffusion_config)
@@ -197,7 +193,7 @@ def evaluate_diffusion(
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate Histopathology Diffusion Model (FID & IS)")
-    parser.add_argument("--ckpt", type=str, default="checkpoints/diffusion/best_diffusion.pt")
+    parser.add_argument("--ckpt", type=str, default="checkpoints/diffusion/latest_diffusion.pt")
     parser.add_argument("--num-samples", type=int, default=512)
     parser.add_argument("--ddim-steps", type=int, default=50)
     parser.add_argument("--batch-size", type=int, default=16)
