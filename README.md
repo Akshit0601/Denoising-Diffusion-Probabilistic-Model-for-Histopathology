@@ -2,7 +2,7 @@
 
 A PyTorch implementation of an unconditional **DDPM / DDIM** diffusion model (`UNet2D` with sinusoidal time embeddings, residual blocks, and self-attention) trained at **128×128 RGB** resolution on the **Histopathology** subset of the Kaggle [Scientific Image Classification Dataset](https://www.kaggle.com/datasets/rushilprajapati/data-final).
 
-![Generated Histopathology Samples](doc_diffusion/download.png)
+![Generated Histopathology Samples](assets/download.png)
 
 ---
 
