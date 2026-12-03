@@ -86,7 +86,6 @@ python evaluate_diffusion.py --num-samples 512 --ddim-steps 50
 
 ---
 
-## 5. Training Loss
 
 ![Training MSE Loss](doc_diffusion/train_loss.png)
 
