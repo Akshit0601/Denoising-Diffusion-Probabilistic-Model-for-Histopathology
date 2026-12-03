@@ -1,8 +1,10 @@
 # Denoising Diffusion Probabilistic Model for Histopathology
 
-A PyTorch implementation of an unconditional **DDPM / DDIM** diffusion model (`UNet2D` with sinusoidal time embeddings, residual blocks, and self-attention) trained at **128×128 RGB** resolution on the **Histopathology** subset of the Kaggle [Scientific Image Classification Dataset](https://www.kaggle.com/datasets/rushilprajapati/data-final).
+A PyTorch implementation of an unconditional **DDPM / DDIM** diffusion model (`UNet2D` with sinusoidal time embeddings, residual blocks, and self-attention) trained at **128×128 RGB** resolution on the **Histopathology** subset of the Kaggle [Scientific Image Classification Dataset](https://www.kaggle.com/datasets/rushilprajapati/data-final). 
 
-![Generated Histopathology Samples](assets/download.png)
+<p align="center">
+  <img src="assets/download.png" alt="Sample Generated Images" width="400">
+</p>
 
 ---
 
